@@ -140,6 +140,20 @@
   ],
   "solicitudes": [
     {
+      "folio": "SOL-2026-006",
+      "titulo": "Prestamo",
+      "tipo": "Prestamo",
+      "descripcion": "Necesidad Escolar",
+      "solicitante": "admin@inventorypro.com",
+      "asignado": "Sin asignar",
+      "skuRef": "INV-001",
+      "cantidad": 1,
+      "prioridad": "Alta",
+      "estatus": "Pendiente",
+      "fechaCreacion": "2026-12-03",
+      "fechaLimite": "2026-12-10"
+    },
+    {
       "folio": "SOL-2026-001",
       "titulo": "Prestamo de 2 laptops para capacitacion",
       "tipo": "Prestamo",
@@ -283,5 +297,6 @@
       "motivo": "Atencion a respaldos de energia",
       "fecha": "2026-11-29 08:30"
     }
-  ]
+  ],
+  "updatedAt": "2026-12-03T16:34:04.050Z"
 }
