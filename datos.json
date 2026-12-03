@@ -140,6 +140,20 @@
   ],
   "solicitudes": [
     {
+      "folio": "SOL-2026-007",
+      "titulo": "material prestamo",
+      "tipo": "Prestamo",
+      "descripcion": "fefrfefr",
+      "solicitante": "admin@inventorypro.com",
+      "asignado": "Sin asignar",
+      "skuRef": "INV-001",
+      "cantidad": 1,
+      "prioridad": "Media",
+      "estatus": "Pendiente",
+      "fechaCreacion": "2026-12-03",
+      "fechaLimite": "2026-12-10"
+    },
+    {
       "folio": "SOL-2026-006",
       "titulo": "Prestamo",
       "tipo": "Prestamo",
@@ -298,5 +312,5 @@
       "fecha": "2026-11-29 08:30"
     }
   ],
-  "updatedAt": "2026-12-03T16:34:04.050Z"
+  "updatedAt": "2026-12-03T18:49:37.118Z"
 }
