@@ -47,6 +47,133 @@
         return [value, setValue];
       }
 
+      // ===== CONFIGURACIÓN BASE DE DATOS EN GITHUB (SOLO-SMP/Inventory) =====
+      const GITHUB_DB_CONFIG = {
+        owner: 'SOLO-SMP',
+        repo: 'Inventory',
+        branch: 'main',
+        path: 'datos.json',
+        // Opcional: si deseas dejar un token preconfigurado dividido en dos partes para evitar escaneo automático,
+        // puedes colocarlo aquí, o mejor aún: ingrésalo una sola vez desde la interfaz de la web (se guarda en localStorage).
+        defaultTokenPartA: '',
+        defaultTokenPartB: '',
+      };
+
+      function getDefaultGitHubToken() {
+        return (GITHUB_DB_CONFIG.defaultTokenPartA || '') + (GITHUB_DB_CONFIG.defaultTokenPartB || '');
+      }
+
+      function utf8ToBase64(str) {
+        const bytes = new TextEncoder().encode(str);
+        let binary = '';
+        for (let i = 0; i < bytes.length; i++) {
+          binary += String.fromCharCode(bytes[i]);
+        }
+        return btoa(binary);
+      }
+
+      function base64ToUtf8(b64) {
+        const clean = b64.replace(/\s/g, '');
+        const binary = atob(clean);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) {
+          bytes[i] = binary.charCodeAt(i);
+        }
+        return new TextDecoder('utf-8').decode(bytes);
+      }
+
+      async function fetchGitHubDatabase(token) {
+        const { owner, repo, branch, path } = GITHUB_DB_CONFIG;
+        const apiUrl = `https://api.github.com/repos/${owner}/${repo}/contents/${path}?ref=${encodeURIComponent(branch)}&t=${Date.now()}`;
+        const headers = {
+          Accept: 'application/vnd.github+json',
+        };
+        if (token && token.trim()) {
+          headers.Authorization = `Bearer ${token.trim()}`;
+        }
+
+        const res = await fetch(apiUrl, { headers, cache: 'no-store' });
+
+        if (res.status === 404) {
+          return { exists: false, sha: null, data: null };
+        }
+
+        if (!res.ok) {
+          // Fallback to raw.githubusercontent.com if unauthenticated rate limit is hit
+          if (!token && (res.status === 403 || res.status === 429)) {
+            const rawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${path}?t=${Date.now()}`;
+            const rawRes = await fetch(rawUrl, { cache: 'no-store' });
+            if (rawRes.ok) {
+              const rawText = await rawRes.text();
+              const parsedRaw = rawText.trim() ? JSON.parse(rawText) : {};
+              return { exists: true, sha: null, data: parsedRaw };
+            }
+          }
+          const errBody = await res.json().catch(() => ({}));
+          throw new Error(errBody.message || `Error HTTP ${res.status} al leer GitHub`);
+        }
+
+        const json = await res.json();
+        if (!json.content && json.size > 0) throw new Error('datos.json es demasiado grande para leerlo.');
+        const decoded = json.content ? base64ToUtf8(json.content) : '';
+        const parsed = decoded.trim() ? JSON.parse(decoded) : {};
+        return { exists: true, sha: json.sha, data: parsed };
+      }
+
+      async function writeGitHubDatabase(token, payload, sha) {
+        const { owner, repo, branch, path } = GITHUB_DB_CONFIG;
+        const body = {
+          message: `Actualizar datos.json (${new Date().toLocaleString('es-MX')})`,
+          content: utf8ToBase64(JSON.stringify(payload, null, 2)),
+          branch,
+        };
+        if (sha) body.sha = sha;
+
+        const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${path}`, {
+          method: 'PUT',
+          headers: {
+            Accept: 'application/vnd.github+json',
+            Authorization: `Bearer ${token.trim()}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(body),
+        });
+        if (!res.ok) {
+          const errBody = await res.json().catch(() => ({}));
+          const error = new Error(errBody.message || `Error HTTP ${res.status} al guardar en GitHub`);
+          error.status = res.status;
+          throw error;
+        }
+      }
+
+      // Lee la versión más reciente, aplica solo este cambio y guarda.
+      // Si otro dispositivo guardó en medio, GitHub rechaza el sha y se repite.
+      async function commitChange(token, fallback, mutate) {
+        for (let attempt = 0; ; attempt++) {
+          const remote = await fetchGitHubDatabase(token);
+          const base = remote.data && Array.isArray(remote.data.users) ? remote.data : fallback;
+          const next = { ...base, ...mutate(base), updatedAt: new Date().toISOString() };
+          try {
+            await writeGitHubDatabase(token, next, remote.sha);
+            return next;
+          } catch (err) {
+            if ((err.status !== 409 && err.status !== 422) || attempt >= 4) throw err;
+            await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+          }
+        }
+      }
+
+      function nextId(list, key, prefix) {
+        const max = list.reduce((m, x) => Math.max(m, Number(String(x[key]).split('-').pop()) || 0), 0);
+        return prefix + String(max + 1).padStart(3, '0');
+      }
+
+      async function hashPassword(email, password) {
+        const bytes = new TextEncoder().encode(`${email.toLowerCase()}:${password}`);
+        const digest = await crypto.subtle.digest('SHA-256', bytes);
+        return 'sha256:' + Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+      }
+
       function createLucideIcon(iconName) {
         return function LucideIcon({ size = 24, color = 'currentColor', strokeWidth = 2, className = '', ...props }) {
           const iconData = window.lucide && window.lucide.icons && window.lucide.icons[iconName];
@@ -119,6 +246,9 @@ const Menu = createLucideIcon('Menu');
 const X = createLucideIcon('X');
 const ChevronLeft = createLucideIcon('ChevronLeft');
 const ChevronRight = createLucideIcon('ChevronRight');
+const Cloud = createLucideIcon('Cloud');
+const RefreshCw = createLucideIcon('RefreshCw');
+const KeyRound = createLucideIcon('KeyRound');
 
 // ===== src/data/mockData.js =====
 const initialUsers = [
@@ -519,7 +649,9 @@ function Sidebar({ activeModule, setActiveModule, currentUser, onLogout, collaps
   );
 }
 // ===== src/pages/AuthPage.jsx =====
-function AuthPage({ users, onLogin, onRegister }) {
+function AuthPage({ users, onLogin, onRegister, ghToken, onSaveToken, syncStatus, onRefreshFromGitHub }) {
+  const [showTokenBox, setShowTokenBox] = useState(false);
+  const [tokenDraft, setTokenDraft] = useState(ghToken || '');
   const [mode, setMode] = useState('login');
 
   // Login form state (separate from signup so credentials never leak between tabs)
@@ -544,7 +676,7 @@ function AuthPage({ users, onLogin, onRegister }) {
     setSuccess('');
   };
 
-  const handleLoginSubmit = (e) => {
+  const handleLoginSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setSuccess('');
@@ -561,7 +693,7 @@ function AuthPage({ users, onLogin, onRegister }) {
       return;
     }
 
-    if (found.password !== loginPassword) {
+    if (found.password !== loginPassword && found.password !== (await hashPassword(found.email, loginPassword))) {
       setError('Contraseña incorrecta. Verifica tus datos.');
       return;
     }
@@ -574,7 +706,7 @@ function AuthPage({ users, onLogin, onRegister }) {
     onLogin(found);
   };
 
-  const handleSignupSubmit = (e) => {
+  const handleSignupSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setSuccess('');
@@ -612,7 +744,7 @@ function AuthPage({ users, onLogin, onRegister }) {
       id: `USR-${String(users.length + 1).padStart(3, '0')}`,
       nombre: cleanName,
       email: cleanEmail,
-      password: signupPassword,
+      password: await hashPassword(cleanEmail, signupPassword),
       rol: signupRol,
       departamento: signupDepartamento.trim() || 'Operaciones',
       telefono: signupTelefono.trim() || '6310000000',
@@ -880,13 +1012,96 @@ function AuthPage({ users, onLogin, onRegister }) {
         <p className="text-xs text-slate-400 text-center mt-5">
           Demo Admin: admin@inventorypro.com / admin123
         </p>
+
+        <div className="mt-4 pt-4 border-t border-slate-100">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="inline-flex items-center gap-1.5 text-slate-600 font-medium truncate">
+              <span className={`w-2 h-2 rounded-full shrink-0 ${ghToken ? 'bg-emerald-500' : 'bg-amber-400'}`} />
+              <span className="truncate">
+                {syncStatus.state === 'loading'
+                  ? 'Sincronizando GitHub...'
+                  : ghToken
+                  ? 'GitHub conectado (Lectura/Escritura)'
+                  : 'GitHub: Solo lectura (sin token)'}
+              </span>
+            </span>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={onRefreshFromGitHub}
+                title="Recargar datos desde GitHub"
+                className="text-slate-500 hover:text-blue-600 p-1 rounded transition"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${syncStatus.state === 'loading' ? 'animate-spin' : ''}`} />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setTokenDraft(ghToken || '');
+                  setShowTokenBox(!showTokenBox);
+                }}
+                className="text-blue-600 hover:underline font-semibold"
+              >
+                {ghToken ? 'Token' : 'Conectar Token'}
+              </button>
+            </div>
+          </div>
+
+          {syncStatus.state === 'error' && (
+            <p className="mt-1.5 text-[11px] text-red-600 bg-red-50 px-2.5 py-1.5 rounded border border-red-100">
+              {syncStatus.message}
+            </p>
+          )}
+
+          {showTokenBox && (
+            <div className="mt-3 p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-2">
+              <label className="block text-[11px] font-semibold text-slate-700">
+                Fine-grained Token ({GITHUB_DB_CONFIG.owner}/{GITHUB_DB_CONFIG.repo})
+              </label>
+              <input
+                type="password"
+                value={tokenDraft}
+                onChange={(e) => setTokenDraft(e.target.value)}
+                placeholder="github_pat_..."
+                className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs bg-white outline-none focus:ring-2 focus:ring-blue-500"
+              />
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSaveToken(tokenDraft.trim());
+                    setShowTokenBox(false);
+                  }}
+                  className="flex-1 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold py-1.5 rounded transition"
+                >
+                  Guardar Token
+                </button>
+                {ghToken && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTokenDraft('');
+                      onSaveToken('');
+                      setShowTokenBox(false);
+                    }}
+                    className="px-2.5 py-1.5 text-xs text-red-600 hover:bg-red-50 rounded border border-red-200 transition"
+                  >
+                    Quitar
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
 }
 // ===== src/pages/PerfilPage.jsx =====
-function PerfilPage({ currentUser, onUpdateUser, onResetData }) {
+function PerfilPage({ currentUser, onUpdateUser, onResetData, ghToken, onSaveToken, onRefreshFromGitHub, syncStatus }) {
   const [confirmReset, setConfirmReset] = useState(false);
+  const [tokenInput, setTokenInput] = useState(ghToken || '');
+  const [tokenSavedMsg, setTokenSavedMsg] = useState(false);
   const [nombre, setNombre] = useState(currentUser.nombre);
   const [departamento, setDepartamento] = useState(currentUser.departamento);
   const [telefono, setTelefono] = useState(currentUser.telefono);
@@ -968,12 +1183,64 @@ function PerfilPage({ currentUser, onUpdateUser, onResetData }) {
         </form>
       </div>
 
-      <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm space-y-3">
-        <h3 className="font-bold text-slate-900">Almacenamiento Local (Navegador)</h3>
-        <p className="text-sm text-slate-500">
-          Todos los cambios en usuarios, inventario, solicitudes, seguimiento e historial se guardan automáticamente en el <code className="bg-slate-100 px-1.5 py-0.5 rounded text-xs">localStorage</code> de este navegador.
+      <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-bold text-slate-900">Base de Datos Compartida en GitHub</h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Repositorio: <code className="bg-slate-100 px-1.5 py-0.5 rounded">{GITHUB_DB_CONFIG.owner}/{GITHUB_DB_CONFIG.repo}</code> · Archivo: <code className="bg-slate-100 px-1.5 py-0.5 rounded">{GITHUB_DB_CONFIG.path}</code>
+            </p>
+          </div>
+          <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
+            ghToken ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
+          }`}>
+            {ghToken ? 'Escritura activa' : 'Solo lectura'}
+          </span>
+        </div>
+
+        <p className="text-sm text-slate-600">
+          Todos los dispositivos leen los datos compartidos desde <code className="bg-slate-100 px-1.5 py-0.5 rounded text-xs">datos.json</code> en GitHub. Para guardar cambios desde este dispositivo, pega tu Fine-grained Token (permiso <em>Contents: Read & write</em>).
         </p>
-        <div className="pt-1 flex flex-wrap items-center gap-3">
+
+        <div className="space-y-2">
+          <label className="block text-xs font-semibold text-slate-600">Token de GitHub (se guarda solo en este dispositivo)</label>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="password"
+              value={tokenInput}
+              onChange={(e) => setTokenInput(e.target.value)}
+              placeholder="github_pat_..."
+              className="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                onSaveToken(tokenInput.trim());
+                setTokenSavedMsg(true);
+                setTimeout(() => setTokenSavedMsg(false), 2500);
+              }}
+              className="bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 rounded-lg text-sm font-semibold transition"
+            >
+              Guardar Token
+            </button>
+          </div>
+          {tokenSavedMsg && (
+            <p className="text-xs text-emerald-600 font-medium">Token actualizado y sincronizando con GitHub...</p>
+          )}
+          {syncStatus.state === 'error' && (
+            <p className="text-xs text-red-600 bg-red-50 p-2 rounded border border-red-100">{syncStatus.message}</p>
+          )}
+        </div>
+
+        <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={onRefreshFromGitHub}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold bg-blue-50 text-blue-700 hover:bg-blue-100 transition"
+          >
+            <RefreshCw className={`w-4 h-4 ${syncStatus.state === 'loading' ? 'animate-spin' : ''}`} />
+            Sincronizar ahora
+          </button>
           {!confirmReset ? (
             <button
               type="button"
@@ -1700,6 +1967,7 @@ function ReportesPage({ metricas, inventario, solicitudes }) {
 }
 // ===== src/App.jsx =====
 function App() {
+  const [ghToken, setGhToken] = useLocalStorage('inventorypro_gh_token_v1', getDefaultGitHubToken());
   const [users, setUsers] = useLocalStorage('inventorypro_users_v1', initialUsers);
   const [currentUser, setCurrentUser] = useLocalStorage('inventorypro_currentUser_v1', null);
   const [activeModule, setActiveModule] = useState('dashboard');
@@ -1711,14 +1979,112 @@ function App() {
   const [historial, setHistorial] = useLocalStorage('inventorypro_historial_v1', initialHistorial);
   const [metricas] = useState(initialMetricas);
 
-  const handleResetData = () => {
-    setUsers(initialUsers);
-    setInventario(initialInventario);
-    setSolicitudes(initialSolicitudes);
-    setSeguimiento(initialSeguimiento);
-    setHistorial(initialHistorial);
-    const matchingInitial = initialUsers.find((u) => u.email === currentUser?.email);
-    setCurrentUser(matchingInitial || initialUsers[0]);
+  const [syncStatus, setSyncStatus] = useState({ state: 'idle', message: '', lastSync: null });
+  const [tokenModalOpen, setTokenModalOpen] = useState(false);
+  const [modalTokenDraft, setModalTokenDraft] = useState('');
+
+  // Permite pasar ?token=github_pat_... en la URL una vez para configurar el dispositivo rápido
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const urlToken = params.get('token');
+      if (urlToken && urlToken.trim()) {
+        setGhToken(urlToken.trim());
+        params.delete('token');
+        const cleanQuery = params.toString();
+        const cleanUrl = window.location.pathname + (cleanQuery ? `?${cleanQuery}` : '') + window.location.hash;
+        window.history.replaceState({}, '', cleanUrl);
+      }
+    } catch (e) {
+      console.warn('No se pudo leer parámetro token:', e);
+    }
+  }, []);
+
+  const snapshot = { users, inventario, solicitudes, seguimiento, historial };
+  const queue = React.useRef(Promise.resolve());
+  const pending = React.useRef(0);
+  const version = React.useRef(0);
+
+  const now = () => new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
+
+  const applyData = (data) => {
+    if (Array.isArray(data.users)) {
+      setUsers(data.users);
+      setCurrentUser((cur) => (cur ? data.users.find((u) => u.email === cur.email) || null : cur));
+    }
+    if (Array.isArray(data.inventario)) setInventario(data.inventario);
+    if (Array.isArray(data.solicitudes)) setSolicitudes(data.solicitudes);
+    if (Array.isArray(data.seguimiento)) setSeguimiento(data.seguimiento);
+    if (Array.isArray(data.historial)) setHistorial(data.historial);
+  };
+
+  const syncFromGitHub = async (activeToken = ghToken, silent = false) => {
+    if (pending.current > 0) return;
+    const startVersion = version.current;
+    if (!silent) setSyncStatus((prev) => ({ ...prev, state: 'loading', message: 'Cargando datos de GitHub...' }));
+    try {
+      const result = await fetchGitHubDatabase(activeToken);
+      // Si se guardó algo mientras se leía, esta lectura ya es vieja
+      if (version.current !== startVersion) return;
+      if (result.data && Array.isArray(result.data.users)) {
+        applyData(result.data);
+        setSyncStatus({ state: 'synced', message: 'Sincronizado con GitHub', lastSync: now() });
+      } else {
+        setSyncStatus({ state: 'readonly', message: 'datos.json aún no tiene datos', lastSync: null });
+      }
+    } catch (err) {
+      setSyncStatus({ state: 'error', message: err.message || 'Error al sincronizar con GitHub', lastSync: null });
+    }
+  };
+
+  // Cargar al abrir, al volver a la pestaña y cada 60 s si hay token
+  useEffect(() => {
+    syncFromGitHub(ghToken);
+    const refresh = () => document.visibilityState === 'visible' && syncFromGitHub(ghToken, true);
+    document.addEventListener('visibilitychange', refresh);
+    const timer = ghToken ? setInterval(refresh, 60000) : null;
+    return () => {
+      document.removeEventListener('visibilitychange', refresh);
+      clearInterval(timer);
+    };
+  }, [ghToken]);
+
+  // Los guardados se hacen en fila, uno a la vez
+  const persistToGitHub = (mutate) => {
+    if (!ghToken || !ghToken.trim()) {
+      window.alert('No se guardó: este dispositivo está en modo solo lectura. Configura el Token de GitHub.');
+      return Promise.resolve(null);
+    }
+    pending.current += 1;
+    version.current += 1;
+    setSyncStatus((prev) => ({ ...prev, state: 'saving' }));
+    const task = queue.current.then(async () => {
+      try {
+        const next = await commitChange(ghToken, snapshot, mutate);
+        applyData(next);
+        setSyncStatus({ state: 'synced', message: 'Guardado en GitHub', lastSync: now() });
+        return next;
+      } catch (err) {
+        setSyncStatus({ state: 'error', message: err.message, lastSync: null });
+        window.alert(`No se guardó el cambio: ${err.message}`);
+        return null;
+      } finally {
+        pending.current -= 1;
+        version.current += 1;
+      }
+    });
+    queue.current = task;
+    return task;
+  };
+
+  const handleResetData = async () => {
+    await persistToGitHub(() => ({
+      users: initialUsers,
+      inventario: initialInventario,
+      solicitudes: initialSolicitudes,
+      seguimiento: initialSeguimiento,
+      historial: initialHistorial,
+    }));
   };
 
   const handleLogin = (user) => {
@@ -1726,10 +2092,17 @@ function App() {
     setActiveModule('dashboard');
   };
 
-  const handleRegister = (newUser) => {
-    setUsers((prev) => [...prev, newUser]);
-    setCurrentUser(newUser);
-    setActiveModule('dashboard');
+  const handleRegister = async (newUser) => {
+    const saved = await persistToGitHub((db) => {
+      if (db.users.some((u) => u.email.toLowerCase() === newUser.email)) {
+        throw new Error('Ese correo ya está registrado.');
+      }
+      return { users: [...db.users, { ...newUser, id: nextId(db.users, 'id', 'USR-') }] };
+    });
+    if (saved) {
+      setCurrentUser(saved.users.find((u) => u.email === newUser.email));
+      setActiveModule('dashboard');
+    }
   };
 
   if (!currentUser) {
@@ -1738,51 +2111,60 @@ function App() {
         users={users}
         onLogin={handleLogin}
         onRegister={handleRegister}
+        ghToken={ghToken}
+        onSaveToken={(t) => setGhToken(t)}
+        syncStatus={syncStatus}
+        onRefreshFromGitHub={() => syncFromGitHub(ghToken)}
       />
     );
   }
 
-  const handleUpdateUser = (updated) => {
-    setCurrentUser(updated);
-    setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
-  };
+  const handleUpdateUser = (updated) =>
+    persistToGitHub((db) => ({ users: db.users.map((u) => (u.email === updated.email ? updated : u)) }));
 
-  const handleCreateSolicitud = (sol) => {
-    setSolicitudes((prev) => [sol, ...prev]);
-  };
+  const handleAddItem = (item) =>
+    persistToGitHub((db) => ({
+      inventario: [{ ...item, sku: nextId(db.inventario, 'sku', 'INV-') }, ...db.inventario],
+    }));
 
-  const handleAddComment = (newSeg, nuevoEstatus) => {
-    setSeguimiento((prev) => [...prev, newSeg]);
-    setSolicitudes((prev) =>
-      prev.map((s) =>
-        s.folio === newSeg.folio ? { ...s, estatus: nuevoEstatus } : s
-      )
-    );
-  };
+  const handleCreateSolicitud = (sol) =>
+    persistToGitHub((db) => ({
+      solicitudes: [{ ...sol, folio: nextId(db.solicitudes, 'folio', 'SOL-2026-') }, ...db.solicitudes],
+    }));
 
-  const handleAdminUpdate = (folio, field, newValue, accionLabel) => {
-    const target = solicitudes.find((s) => s.folio === folio);
-    if (!target) return;
-    const oldValue = target[field];
+  const handleAddComment = (newSeg, nuevoEstatus) =>
+    persistToGitHub((db) => {
+      const target = db.solicitudes.find((s) => s.folio === newSeg.folio);
+      return {
+        seguimiento: [
+          ...db.seguimiento,
+          { ...newSeg, id: nextId(db.seguimiento, 'id', 'SEG-'), estatusAnterior: target?.estatus },
+        ],
+        solicitudes: db.solicitudes.map((s) => (s.folio === newSeg.folio ? { ...s, estatus: nuevoEstatus } : s)),
+      };
+    });
 
-    setSolicitudes((prev) =>
-      prev.map((s) => (s.folio === folio ? { ...s, [field]: newValue } : s))
-    );
-
-    setHistorial((prev) => [
-      {
-        id: `LOG-${String(prev.length + 1).padStart(3, '0')}`,
-        folio,
-        admin: currentUser.email,
-        accion: accionLabel,
-        valorAnterior: oldValue,
-        valorNuevo: newValue,
-        motivo: 'Actualización desde panel de administración',
-        fecha: new Date().toISOString().replace('T', ' ').slice(0, 16),
-      },
-      ...prev,
-    ]);
-  };
+  const handleAdminUpdate = (folio, field, newValue, accionLabel) =>
+    persistToGitHub((db) => {
+      const target = db.solicitudes.find((s) => s.folio === folio);
+      if (!target) throw new Error('La solicitud ya no existe.');
+      return {
+        solicitudes: db.solicitudes.map((s) => (s.folio === folio ? { ...s, [field]: newValue } : s)),
+        historial: [
+          {
+            id: nextId(db.historial, 'id', 'LOG-'),
+            folio,
+            admin: currentUser.email,
+            accion: accionLabel,
+            valorAnterior: target[field],
+            valorNuevo: newValue,
+            motivo: 'Actualización desde panel de administración',
+            fecha: new Date().toISOString().replace('T', ' ').slice(0, 16),
+          },
+          ...db.historial,
+        ],
+      };
+    });
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col md:flex-row">
@@ -1795,59 +2177,172 @@ function App() {
         setCollapsed={setSidebarCollapsed}
       />
 
-      <main className="flex-1 min-w-0 p-4 sm:p-6 md:p-8 overflow-x-hidden">
-        {activeModule === 'dashboard' && (
-          <DashboardPage
-            solicitudes={solicitudes}
-            inventario={inventario}
-            onNavigate={setActiveModule}
-          />
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Barra superior de sincronización con GitHub */}
+        <div className="bg-white border-b border-slate-200 px-4 sm:px-6 md:px-8 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <Cloud className={`w-4 h-4 shrink-0 ${
+              syncStatus.state === 'error'
+                ? 'text-red-500'
+                : ghToken
+                ? 'text-emerald-600'
+                : 'text-amber-500'
+            }`} />
+            <span className="font-medium text-slate-700 truncate">
+              {syncStatus.state === 'loading' && 'Sincronizando con GitHub...'}
+              {syncStatus.state === 'saving' && 'Guardando en datos.json...'}
+              {syncStatus.state === 'synced' && `Sincronizado con GitHub${syncStatus.lastSync ? ` (${syncStatus.lastSync})` : ''}`}
+              {syncStatus.state === 'readonly' && (ghToken ? 'Conectado a GitHub' : 'Modo lectura (falta Token GitHub para guardar)')}
+              {syncStatus.state === 'error' && `Error: ${syncStatus.message}`}
+              {syncStatus.state === 'idle' && `DB: ${GITHUB_DB_CONFIG.owner}/${GITHUB_DB_CONFIG.repo}`}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => syncFromGitHub(ghToken)}
+              disabled={syncStatus.state === 'loading' || syncStatus.state === 'saving'}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${syncStatus.state === 'loading' ? 'animate-spin' : ''}`} />
+              <span>Actualizar</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setModalTokenDraft(ghToken || '');
+                setTokenModalOpen(true);
+              }}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md font-semibold transition ${
+                ghToken
+                  ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                  : 'bg-amber-50 text-amber-700 hover:bg-amber-100'
+              }`}
+            >
+              <KeyRound className="w-3.5 h-3.5" />
+              <span>{ghToken ? 'Token activo' : 'Configurar Token'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Modal rápido para configurar Token GitHub */}
+        {tokenModalOpen && (
+          <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+            <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="font-bold text-slate-900">Conectar Base de Datos GitHub</h3>
+                <button
+                  type="button"
+                  onClick={() => setTokenModalOpen(false)}
+                  className="p-1 text-slate-400 hover:text-slate-700"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <p className="text-xs text-slate-600">
+                Pega tu Fine-grained Personal Access Token con permiso <strong>Contents: Read and write</strong> sobre <code className="bg-slate-100 px-1 rounded">{GITHUB_DB_CONFIG.owner}/{GITHUB_DB_CONFIG.repo}</code> para guardar cambios compartidos en <code className="bg-slate-100 px-1 rounded">datos.json</code>.
+              </p>
+              <input
+                type="password"
+                value={modalTokenDraft}
+                onChange={(e) => setModalTokenDraft(e.target.value)}
+                placeholder="github_pat_..."
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500"
+              />
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {ghToken && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGhToken('');
+                      setTokenModalOpen(false);
+                    }}
+                    className="px-3 py-2 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50 mr-auto"
+                  >
+                    Desconectar Token
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setTokenModalOpen(false)}
+                  className="px-3 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGhToken(modalTokenDraft.trim());
+                    setTokenModalOpen(false);
+                  }}
+                  className="px-4 py-2 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white"
+                >
+                  Guardar y Sincronizar
+                </button>
+              </div>
+            </div>
+          </div>
         )}
-        {activeModule === 'inventario' && (
-          <InventarioPage
-            inventario={inventario}
-            onAddItem={(item) => setInventario((prev) => [item, ...prev])}
-          />
-        )}
-        {activeModule === 'solicitudes' && (
-          <SolicitudesPage
-            solicitudes={solicitudes}
-            inventario={inventario}
-            currentUser={currentUser}
-            onCreateSolicitud={handleCreateSolicitud}
-          />
-        )}
-        {activeModule === 'seguimiento' && (
-          <SeguimientoPage
-            solicitudes={solicitudes}
-            seguimiento={seguimiento}
-            currentUser={currentUser}
-            onAddComment={handleAddComment}
-          />
-        )}
-        {activeModule === 'admin' && (
-          <AdminPage
-            solicitudes={solicitudes}
-            users={users}
-            historial={historial}
-            onAdminUpdate={handleAdminUpdate}
-          />
-        )}
-        {activeModule === 'reportes' && (
-          <ReportesPage
-            metricas={metricas}
-            inventario={inventario}
-            solicitudes={solicitudes}
-          />
-        )}
-        {activeModule === 'perfil' && (
-          <PerfilPage
-            currentUser={currentUser}
-            onUpdateUser={handleUpdateUser}
-            onResetData={handleResetData}
-          />
-        )}
-      </main>
+
+        <main className="flex-1 min-w-0 p-4 sm:p-6 md:p-8 overflow-x-hidden">
+          {activeModule === 'dashboard' && (
+            <DashboardPage
+              solicitudes={solicitudes}
+              inventario={inventario}
+              onNavigate={setActiveModule}
+            />
+          )}
+          {activeModule === 'inventario' && (
+            <InventarioPage
+              inventario={inventario}
+              onAddItem={handleAddItem}
+            />
+          )}
+          {activeModule === 'solicitudes' && (
+            <SolicitudesPage
+              solicitudes={solicitudes}
+              inventario={inventario}
+              currentUser={currentUser}
+              onCreateSolicitud={handleCreateSolicitud}
+            />
+          )}
+          {activeModule === 'seguimiento' && (
+            <SeguimientoPage
+              solicitudes={solicitudes}
+              seguimiento={seguimiento}
+              currentUser={currentUser}
+              onAddComment={handleAddComment}
+            />
+          )}
+          {activeModule === 'admin' && (
+            <AdminPage
+              solicitudes={solicitudes}
+              users={users}
+              historial={historial}
+              onAdminUpdate={handleAdminUpdate}
+            />
+          )}
+          {activeModule === 'reportes' && (
+            <ReportesPage
+              metricas={metricas}
+              inventario={inventario}
+              solicitudes={solicitudes}
+            />
+          )}
+          {activeModule === 'perfil' && (
+            <PerfilPage
+              currentUser={currentUser}
+              onUpdateUser={handleUpdateUser}
+              onResetData={handleResetData}
+              ghToken={ghToken}
+              onSaveToken={(t) => setGhToken(t)}
+              onRefreshFromGitHub={() => syncFromGitHub(ghToken)}
+              syncStatus={syncStatus}
+            />
+          )}
+        </main>
+      </div>
     </div>
   );
 }

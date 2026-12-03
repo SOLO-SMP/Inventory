@@ -1,0 +1,287 @@
+{
+  "users": [
+    {
+      "id": "USR-001",
+      "nombre": "Carlos Mendoza Ruiz",
+      "email": "admin@inventorypro.com",
+      "password": "sha256:d5957f62147569f2fce82a7acc94034cfbfab2f1da012d04a6d8e2fd014c58a6",
+      "rol": "Admin",
+      "departamento": "TI y Sistemas",
+      "telefono": "6311002030",
+      "activo": true,
+      "fechaRegistro": "2026-01-10"
+    },
+    {
+      "id": "USR-002",
+      "nombre": "Ana Sofia Lopez",
+      "email": "ana.lopez@inventorypro.com",
+      "password": "sha256:990d25bac66b95c1144b9279ead867116f4c06f54d2b02eb2364070a9c8546ce",
+      "rol": "Almacenista",
+      "departamento": "Almacen General",
+      "telefono": "6311002031",
+      "activo": true,
+      "fechaRegistro": "2026-01-12"
+    },
+    {
+      "id": "USR-003",
+      "nombre": "Luis Fernando Garcia",
+      "email": "luis.garcia@inventorypro.com",
+      "password": "sha256:3ea732b5bb3cf56e8677aa82f3d69aadd51cf4363253eafa4d4134d478c87dcf",
+      "rol": "Tecnico",
+      "departamento": "Soporte Tecnico",
+      "telefono": "6311002032",
+      "activo": true,
+      "fechaRegistro": "2026-01-15"
+    },
+    {
+      "id": "USR-004",
+      "nombre": "Maria Elena Torres",
+      "email": "maria.torres@inventorypro.com",
+      "password": "sha256:20a48aa8dba9a4642ed156581baa88c2c7033cb740e4e67d5d1b89ca8cf97923",
+      "rol": "Solicitante",
+      "departamento": "Operaciones",
+      "telefono": "6311002033",
+      "activo": true,
+      "fechaRegistro": "2026-01-18"
+    },
+    {
+      "id": "USR-005",
+      "nombre": "Elena Cruz Morales",
+      "email": "elena.cruz@inventorypro.com",
+      "password": "sha256:8fcfae8cfcfc42143eab002a76318d1708cdb542a77f97933dd920fb23807ff2",
+      "rol": "Tecnico",
+      "departamento": "Mantenimiento",
+      "telefono": "6311002035",
+      "activo": true,
+      "fechaRegistro": "2026-02-01"
+    }
+  ],
+  "inventario": [
+    {
+      "sku": "INV-001",
+      "nombre": "Laptop Dell Latitude 5440",
+      "categoria": "Computo",
+      "ubicacion": "Almacen A - Estante 1",
+      "stockActual": 12,
+      "stockMinimo": 5,
+      "estado": "Disponible",
+      "costoUnitario": 18500
+    },
+    {
+      "sku": "INV-002",
+      "nombre": "Switch Cisco Catalyst 2960",
+      "categoria": "Redes",
+      "ubicacion": "Rack Redes - Lab 2",
+      "stockActual": 4,
+      "stockMinimo": 2,
+      "estado": "Disponible",
+      "costoUnitario": 12400
+    },
+    {
+      "sku": "INV-003",
+      "nombre": "Proyector Epson PowerLite",
+      "categoria": "Audiovisual",
+      "ubicacion": "Almacen B - Estante 3",
+      "stockActual": 3,
+      "stockMinimo": 2,
+      "estado": "En Uso",
+      "costoUnitario": 9800
+    },
+    {
+      "sku": "INV-004",
+      "nombre": "Kit Multimetro Fluke 117",
+      "categoria": "Herramientas",
+      "ubicacion": "Laboratorio IoT",
+      "stockActual": 2,
+      "stockMinimo": 3,
+      "estado": "Mantenimiento",
+      "costoUnitario": 4600
+    },
+    {
+      "sku": "INV-005",
+      "nombre": "Impresora Termica Zebra ZD421",
+      "categoria": "Perifericos",
+      "ubicacion": "Almacen General",
+      "stockActual": 6,
+      "stockMinimo": 2,
+      "estado": "Disponible",
+      "costoUnitario": 7900
+    },
+    {
+      "sku": "INV-006",
+      "nombre": "Escaner Codigo de Barras Honeywell",
+      "categoria": "Perifericos",
+      "ubicacion": "Recepcion Almacen",
+      "stockActual": 8,
+      "stockMinimo": 4,
+      "estado": "Disponible",
+      "costoUnitario": 3200
+    },
+    {
+      "sku": "INV-007",
+      "nombre": "UPS APC Back-UPS 1500VA",
+      "categoria": "Energia",
+      "ubicacion": "Cuarto de Servidores",
+      "stockActual": 1,
+      "stockMinimo": 3,
+      "estado": "Mantenimiento",
+      "costoUnitario": 5400
+    },
+    {
+      "sku": "INV-008",
+      "nombre": "Monitor LG UltraWide 29\"",
+      "categoria": "Computo",
+      "ubicacion": "Almacen A - Estante 2",
+      "stockActual": 9,
+      "stockMinimo": 4,
+      "estado": "Disponible",
+      "costoUnitario": 6100
+    }
+  ],
+  "solicitudes": [
+    {
+      "folio": "SOL-2026-001",
+      "titulo": "Prestamo de 2 laptops para capacitacion",
+      "tipo": "Prestamo",
+      "descripcion": "Se requieren 2 laptops con Office instalado para curso interno.",
+      "solicitante": "maria.torres@inventorypro.com",
+      "asignado": "ana.lopez@inventorypro.com",
+      "skuRef": "INV-001",
+      "cantidad": 2,
+      "prioridad": "Alta",
+      "estatus": "Completada",
+      "fechaCreacion": "2026-11-10",
+      "fechaLimite": "2026-11-12"
+    },
+    {
+      "folio": "SOL-2026-002",
+      "titulo": "Falla en calibracion de multimetro",
+      "tipo": "Reporte Falla",
+      "descripcion": "El multimetro Fluke arroja lecturas intermitentes en voltaje DC.",
+      "solicitante": "maria.torres@inventorypro.com",
+      "asignado": "luis.garcia@inventorypro.com",
+      "skuRef": "INV-004",
+      "cantidad": 1,
+      "prioridad": "Critica",
+      "estatus": "En Proceso",
+      "fechaCreacion": "2026-11-24",
+      "fechaLimite": "2026-11-26"
+    },
+    {
+      "folio": "SOL-2026-003",
+      "titulo": "Reposicion de baterias UPS",
+      "tipo": "Mantenimiento",
+      "descripcion": "El UPS de servidores presenta alerta de bateria baja.",
+      "solicitante": "maria.torres@inventorypro.com",
+      "asignado": "elena.cruz@inventorypro.com",
+      "skuRef": "INV-007",
+      "cantidad": 2,
+      "prioridad": "Critica",
+      "estatus": "Pendiente",
+      "fechaCreacion": "2026-11-29",
+      "fechaLimite": "2026-12-02"
+    },
+    {
+      "folio": "SOL-2026-004",
+      "titulo": "Solicitud de escaner para inventario anual",
+      "tipo": "Prestamo",
+      "descripcion": "Se necesita escaner inalambrico para conteo ciclico de diciembre.",
+      "solicitante": "ana.lopez@inventorypro.com",
+      "asignado": "ana.lopez@inventorypro.com",
+      "skuRef": "INV-006",
+      "cantidad": 2,
+      "prioridad": "Media",
+      "estatus": "En Revision",
+      "fechaCreacion": "2026-11-28",
+      "fechaLimite": "2026-12-03"
+    },
+    {
+      "folio": "SOL-2026-005",
+      "titulo": "Instalacion de impresora de etiquetas",
+      "tipo": "Servicio",
+      "descripcion": "Configurar impresora Zebra en estacion de embarques.",
+      "solicitante": "maria.torres@inventorypro.com",
+      "asignado": "luis.garcia@inventorypro.com",
+      "skuRef": "INV-005",
+      "cantidad": 1,
+      "prioridad": "Alta",
+      "estatus": "En Proceso",
+      "fechaCreacion": "2026-11-27",
+      "fechaLimite": "2026-12-01"
+    }
+  ],
+  "seguimiento": [
+    {
+      "id": "SEG-001",
+      "folio": "SOL-2026-001",
+      "autor": "ana.lopez@inventorypro.com",
+      "estatusAnterior": "Pendiente",
+      "estatusNuevo": "En Proceso",
+      "comentario": "Equipos verificados y formateados para entrega.",
+      "interno": false,
+      "fecha": "2026-11-10 13:00"
+    },
+    {
+      "id": "SEG-002",
+      "folio": "SOL-2026-001",
+      "autor": "ana.lopez@inventorypro.com",
+      "estatusAnterior": "En Proceso",
+      "estatusNuevo": "Completada",
+      "comentario": "Equipos entregados con vale firmado.",
+      "interno": false,
+      "fecha": "2026-11-11 09:30"
+    },
+    {
+      "id": "SEG-003",
+      "folio": "SOL-2026-002",
+      "autor": "luis.garcia@inventorypro.com",
+      "estatusAnterior": "Pendiente",
+      "estatusNuevo": "En Proceso",
+      "comentario": "Fusible interno danado, solicitando refaccion.",
+      "interno": true,
+      "fecha": "2026-11-24 15:10"
+    },
+    {
+      "id": "SEG-004",
+      "folio": "SOL-2026-005",
+      "autor": "luis.garcia@inventorypro.com",
+      "estatusAnterior": "Pendiente",
+      "estatusNuevo": "En Proceso",
+      "comentario": "Drivers instalados; pendiente prueba de impresion.",
+      "interno": false,
+      "fecha": "2026-11-29 11:45"
+    }
+  ],
+  "historial": [
+    {
+      "id": "LOG-001",
+      "folio": "SOL-2026-001",
+      "admin": "admin@inventorypro.com",
+      "accion": "Asignacion",
+      "valorAnterior": "Sin asignar",
+      "valorNuevo": "ana.lopez@inventorypro.com",
+      "motivo": "Responsable de prestamos en almacen",
+      "fecha": "2026-11-10 09:15"
+    },
+    {
+      "id": "LOG-002",
+      "folio": "SOL-2026-002",
+      "admin": "admin@inventorypro.com",
+      "accion": "Cambio Prioridad",
+      "valorAnterior": "Media",
+      "valorNuevo": "Critica",
+      "motivo": "Equipo indispensable para laboratorio",
+      "fecha": "2026-11-24 11:45"
+    },
+    {
+      "id": "LOG-003",
+      "folio": "SOL-2026-003",
+      "admin": "admin@inventorypro.com",
+      "accion": "Asignacion",
+      "valorAnterior": "Sin asignar",
+      "valorNuevo": "elena.cruz@inventorypro.com",
+      "motivo": "Atencion a respaldos de energia",
+      "fecha": "2026-11-29 08:30"
+    }
+  ]
+}
